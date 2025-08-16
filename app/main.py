@@ -1,5 +1,9 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.database import create_tables, get_db
+from app.models import Provider, ProviderRating
 
 app = FastAPI(title="Healthcare Cost Navigator", version="1.0.0")
 
@@ -12,6 +16,10 @@ app.add_middleware(
   allow_headers=["*"],
 )
 
+@app.get("startup")
+async def startup_event():
+  await create_tables()
+  
 @app.get("/")
 async def root():
   return {"message": "Healthcare Cost Navigator API"}
@@ -19,6 +27,15 @@ async def root():
 @app.get("/health")
 async def health_check():
   return {"status": "healthy"}
+
+@app.get("/test-db")
+async def test_db(db: AsyncSession = Depends(get_db)):
+  try:
+    # Test a smimple query
+    result = await db.execute(text("SELECT 1"))
+    return { "database": "connected", "test_query": result.scalar()}
+  except Exception as e:
+    return { "database": "error", "error": str(e)}
 
 @app.get("/providers")
 async def search_providers(
