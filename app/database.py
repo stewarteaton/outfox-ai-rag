@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.ext.declarative import declarative_base
 import os
 
 # Use environment variable with fallback for local development
@@ -13,7 +14,12 @@ AsyncSessionLocal = sessionmaker(engine, class_=AsyncSession, expire_on_commit=F
 
 async def get_db():
     async with AsyncSessionLocal() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+      try:
+          yield session
+      finally:
+          await session.close()
+
+async def create_tables():
+  from .models import Base
+  async with engine.begin() as conn:
+    await conn.run_sync(Base.metadata.create_all)
