@@ -56,6 +56,9 @@ class ProviderProcedure(Base):
     average_total_payments = Column(Float)
     average_medicare_payments = Column(Float)
     
+    # Simple quality rating (DRG-specific)
+    quality_rating = Column(Float)  # 1-10 scale, higher is better
+    
     # Relationships
     provider = relationship("Provider", back_populates="procedures")
     drg = relationship("DRG", back_populates="procedures")
@@ -66,6 +69,7 @@ class ProviderProcedure(Base):
         Index('idx_provider_drg', 'provider_id', 'drg_code'),
         Index('idx_charges', 'average_covered_charges'),
         Index('idx_payments', 'average_total_payments'),
+        Index('idx_quality', 'quality_rating'),  # For quality-based searches
     )
 
 class ProviderRating(Base):
