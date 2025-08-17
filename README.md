@@ -180,7 +180,7 @@ Natural language interface for healthcare queries.
 
 ```json
 {
-  "question": "Who has the best ratings for heart surgery near 10032?"
+  "question": "Who has the best ratings for heart failure near 10032?"
 }
 ```
 
@@ -206,7 +206,7 @@ curl -X POST "http://localhost:8000/ask" \
 The AI assistant can answer various healthcare cost and quality questions:
 
 1. **"What's the cheapest hospital for knee replacement near me?"**
-2. **"Which hospitals have the best ratings for heart surgery?"**
+2. **"Which hospitals have the best ratings for surgery?"**
 3. **"Who is cheapest for DRG 470 within 25 miles of 10001?"**
 4. **"What are the quality ratings for hospitals in New York?"**
 5. **"Which providers offer the best value for cardiac procedures?"**
@@ -276,7 +276,7 @@ curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=40"
 # Test AI assistant
 curl -X POST "http://localhost:8000/ask" \
   -H "Content-Type: application/json" \
-  -d '{"question": "What hospitals offer heart surgery near 10001?"}'
+  -d '{"question": "What hospitals offer heart failure near 10001?"}'
 ```
 
 ### End-to-End Testing
