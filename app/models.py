@@ -20,7 +20,7 @@ class Provider(Base):
     average_medicare_payments = Column(Float)
     
     # Relationship to ratings
-    ratings = relationship("ProviderRating", back_populates="provider")
+    ratings = relationship("ProviderRating", back_populates="provider", cascade="all, delete-orphan")
     
     # Indexes for performance
     __table_args__ = (
