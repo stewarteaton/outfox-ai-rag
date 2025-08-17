@@ -4,6 +4,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import create_tables
 from app.api.providers import router as providers_router
+from app.api.ask import router as ask_router
 import logging
 
 # Configure logging
@@ -91,7 +92,8 @@ async def db_status():
 
 # Include API routers
 app.include_router(providers_router)
-logger.info("Providers router included successfully")
+app.include_router(ask_router)
+logger.info("Providers and Ask routers included successfully")
 
 # Add a catch-all for undefined routes
 @app.get("/{path:path}")
