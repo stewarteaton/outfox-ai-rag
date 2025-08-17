@@ -45,6 +45,50 @@ async def health_check():
     """Health check endpoint"""
     return {"status": "healthy"}
 
+@app.get("/db-status")
+async def db_status():
+    """Check database connection and table status"""
+    from sqlalchemy import text
+    from app.database import get_db
+    
+    try:
+        async for db in get_db():
+            # Check if tables exist
+            result = await db.execute(text("""
+                SELECT table_name 
+                FROM information_schema.tables 
+                WHERE table_schema = 'public' 
+                AND table_name IN ('providers', 'provider_procedures', 'drgs', 'provider_ratings')
+                ORDER BY table_name
+            """))
+            tables = [row[0] for row in result.fetchall()]
+            
+            # Check if providers table has data
+            if 'providers' in tables:
+                result = await db.execute(text("SELECT COUNT(*) FROM providers"))
+                provider_count = result.scalar()
+                
+                result = await db.execute(text("SELECT COUNT(*) FROM providers WHERE latitude IS NOT NULL AND longitude IS NOT NULL"))
+                coord_count = result.scalar()
+                
+                return {
+                    "status": "healthy",
+                    "tables": tables,
+                    "provider_count": provider_count,
+                    "providers_with_coordinates": coord_count
+                }
+            else:
+                return {
+                    "status": "healthy",
+                    "tables": tables,
+                    "error": "providers table not found"
+                }
+    except Exception as e:
+        return {
+            "status": "error",
+            "error": str(e)
+        }
+
 # Include API routers
 app.include_router(providers_router)
 logger.info("Providers router included successfully")
