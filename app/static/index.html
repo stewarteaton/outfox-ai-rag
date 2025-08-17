@@ -146,50 +146,355 @@
         border-left: 4px solid #ffd700;
         border-right: 4px solid #27ae60;
       }
+
+      /* Tab Navigation Styles */
+      .tab-navigation {
+        display: flex;
+        flex-direction: column;
+        margin-bottom: 20px;
+        background: #f8f9fa;
+        border-radius: 12px;
+        padding: 6px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        border: 2px solid #e9ecef;
+      }
+
+      .tab-label {
+        text-align: center;
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 10px;
+        font-size: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .tab-buttons-container {
+        display: flex;
+        gap: 6px;
+      }
+
+      .tab-button {
+        flex: 1;
+        padding: 12px 20px;
+        border: 2px solid transparent;
+        background: transparent;
+        color: #6c757d;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        border-radius: 8px;
+        margin: 0 3px;
+        position: relative;
+        text-align: center;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+
+      .tab-button:hover {
+        background: rgba(52, 152, 219, 0.1);
+        color: #3498db;
+        border-color: rgba(52, 152, 219, 0.3);
+        transform: translateY(-1px);
+      }
+
+      .tab-button.active {
+        background: #3498db;
+        color: white;
+        border-color: #3498db;
+        box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+        transform: translateY(-2px);
+      }
+
+      .tab-button.active:hover {
+        background: #2980b9;
+        border-color: #2980b9;
+        box-shadow: 0 6px 16px rgba(52, 152, 219, 0.4);
+      }
+
+      /* Add toggle indicator */
+      .tab-button::before {
+        content: "";
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #dee2e6;
+        transition: all 0.3s ease;
+      }
+
+      .tab-button.active::before {
+        background: #fff;
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.3);
+      }
+
+      /* Add subtle animation for better toggle feel */
+      .tab-button:active {
+        transform: translateY(0);
+        transition: transform 0.1s ease;
+      }
+
+      /* Add toggle switch appearance */
+      .tab-button::after {
+        content: "OFF";
+        position: absolute;
+        bottom: 4px;
+        right: 8px;
+        font-size: 10px;
+        font-weight: bold;
+        color: #6c757d;
+        opacity: 0.7;
+        transition: all 0.3s ease;
+      }
+
+      .tab-button.active::after {
+        content: "ON";
+        color: #fff;
+        opacity: 1;
+      }
+
+      /* Add focus styles for accessibility */
+      .tab-button:focus {
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.3);
+      }
+
+      .tab-button.active:focus {
+        box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.5);
+      }
+
+      /* Tab Content Styles */
+      .tab-content {
+        display: none;
+        background: white;
+        border-radius: 0 0 8px 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+
+      .tab-content.active {
+        display: block;
+      }
+
+      /* Tab Description */
+      .tab-description {
+        color: #7f8c8d;
+        font-style: italic;
+        margin-bottom: 20px;
+        text-align: center;
+        font-size: 14px;
+      }
+
+      /* Example Questions Section */
+      .example-questions {
+        margin-top: 5px;
+        padding-top: 20px;
+        border-top: 1px solid #ecf0f1;
+      }
+
+      .example-questions h4 {
+        color: #2c3e50;
+        margin-bottom: 15px;
+        text-align: center;
+        font-size: 16px;
+      }
+
+      .example-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        justify-content: center;
+      }
+
+      .example-buttons .btn-secondary {
+        font-size: 14px;
+        padding: 8px 16px;
+        white-space: nowrap;
+      }
+
+      /* Textarea styling */
+      textarea {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid #bdc3c7;
+        border-radius: 4px;
+        font-size: 16px;
+        box-sizing: border-box;
+        resize: vertical;
+        font-family: inherit;
+      }
     </style>
   </head>
   <body>
     <div class="container">
       <h1>🏥 Healthcare Cost Navigator</h1>
 
-      <div class="search-form">
-        <div class="form-group">
-          <label for="drg">DRG Code or Description:</label>
-          <input
-            type="text"
-            id="drg"
-            placeholder="e.g., 470 or knee replacement or heart failure"
-          />
-        </div>
-
-        <div class="form-group">
-          <label for="zip_code">ZIP Code (Optional):</label>
-          <input type="text" id="zip_code" placeholder="e.g., 10001" />
-        </div>
-
-        <div class="form-group">
-          <label for="radius_km"
-            >Radius in Kilometers (Required with ZIP):</label
+      <!-- Tab Navigation -->
+      <div class="tab-navigation">
+        <div class="tab-label">Choose Search Method:</div>
+        <div class="tab-buttons-container">
+          <button
+            class="tab-button active"
+            onclick="switchTab('ai')"
+            id="ai-tab"
+            title="Click to use AI-powered natural language search"
           >
-          <input
-            type="number"
-            id="radius_km"
-            placeholder="e.g., 25"
-            min="1"
-            max="500"
-          />
+            🤖 AI Natural Language Search
+          </button>
+          <button
+            class="tab-button"
+            onclick="switchTab('traditional')"
+            id="traditional-tab"
+            title="Click to use traditional form-based search"
+          >
+            🔍 Traditional Search
+          </button>
         </div>
+      </div>
 
-        <div class="search-buttons">
-          <button class="btn-primary" onclick="searchProviders()">
-            🔍 Search Providers
-          </button>
-          <button class="btn-secondary" onclick="clearForm()">
-            🗑️ Clear Form
-          </button>
-          <button class="btn-secondary" onclick="searchAllProviders()">
-            🔄 Show All Providers
-          </button>
+      <!-- AI Search Tab -->
+      <div class="tab-content active" id="ai-tab-content">
+        <div class="search-form">
+          <h3>🤖 AI-Powered Natural Language Search</h3>
+          <p class="tab-description">
+            Ask questions in plain English and get intelligent answers about
+            healthcare costs, quality, and providers.
+          </p>
+
+          <div class="form-group">
+            <label for="ai_question">Ask a question in plain English:</label>
+            <textarea
+              id="ai_question"
+              placeholder="e.g., Who is cheapest for DRG 470 within 25 miles of 10001? What's the cheapest hospital for knee replacement near me? Which hospitals have the best ratings for heart surgery?"
+              rows="3"
+            ></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="user_location"
+              >Your Location (Optional, for 'near me' queries):</label
+            >
+            <input
+              type="text"
+              id="user_location"
+              placeholder="e.g., 10001 or New York, NY"
+            />
+          </div>
+
+          <div class="search-buttons">
+            <button class="btn-primary" onclick="askQuestion()">
+              🤖 Ask AI
+            </button>
+            <button class="btn-secondary" onclick="clearAIForm()">
+              🗑️ Clear
+            </button>
+          </div>
+
+          <!-- Example questions for AI tab -->
+          <div class="example-questions">
+            <h4>💡 Try these example questions:</h4>
+            <div class="example-buttons">
+              <button
+                class="btn-secondary"
+                onclick="fillAIExample('Who is cheapest for DRG 470 within 25 miles of 10001?', '10001')"
+              >
+                Cheapest Knee Replacement
+              </button>
+              <button
+                class="btn-secondary"
+                onclick="fillAIExample('What is the cheapest hospital for heart surgery near me?', '10001')"
+              >
+                Cheapest Heart Surgery
+              </button>
+              <button
+                class="btn-secondary"
+                onclick="fillAIExample('Which hospitals have the best ratings for DRG 470?', '')"
+              >
+                Best Rated Hospitals
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Traditional Search Tab -->
+      <div class="tab-content" id="traditional-tab-content">
+        <div class="search-form">
+          <h3>🔍 Traditional Search</h3>
+          <p class="tab-description">
+            Use specific DRG codes, ZIP codes, and radius to search for
+            healthcare providers.
+          </p>
+
+          <div class="form-group">
+            <label for="drg">DRG Code or Description:</label>
+            <input
+              type="text"
+              id="drg"
+              placeholder="e.g., 470 or knee replacement or heart failure"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="zip_code">ZIP Code (Optional):</label>
+            <input type="text" id="zip_code" placeholder="e.g., 10001" />
+          </div>
+
+          <div class="form-group">
+            <label for="radius_km"
+              >Radius in Kilometers (Required with ZIP):</label
+            >
+            <input
+              type="number"
+              id="radius_km"
+              placeholder="e.g., 25"
+              min="1"
+              max="500"
+            />
+          </div>
+
+          <div class="search-buttons">
+            <button class="btn-primary" onclick="searchProviders()">
+              🔍 Search Providers
+            </button>
+            <button class="btn-secondary" onclick="clearForm()">
+              🗑️ Clear Form
+            </button>
+            <button class="btn-secondary" onclick="searchAllProviders()">
+              🔄 Show All Providers
+            </button>
+          </div>
+
+          <!-- Example searches for traditional tab -->
+          <div class="example-questions">
+            <h4>💡 Try these example searches:</h4>
+            <div class="example-buttons">
+              <button
+                class="btn-secondary"
+                onclick="fillExample('470', '10001', '25')"
+              >
+                Knee Replacement in NYC
+              </button>
+              <button
+                class="btn-secondary"
+                onclick="fillExample('heart', '10001', '50')"
+              >
+                Heart Procedures near NYC
+              </button>
+              <button
+                class="btn-secondary"
+                onclick="fillExample('cardiac', '', '')"
+              >
+                All Cardiac Procedures
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -359,38 +664,184 @@
         document.getElementById("results").innerHTML = "";
       }
 
-      // Add some example searches
-      function addExampleSearches() {
-        const examples = [
-          {
-            drg: "470",
-            zip: "10001",
-            radius: "25",
-            label: "Knee Replacement in NYC",
-          },
-          {
-            drg: "heart",
-            zip: "10001",
-            radius: "50",
-            label: "Heart Procedures near NYC",
-          },
-          { drg: "cardiac", label: "All Cardiac Procedures" },
-        ];
+      async function askQuestion() {
+        const question = document.getElementById("ai_question").value.trim();
+        const userLocation = document
+          .getElementById("user_location")
+          .value.trim();
 
-        const examplesHtml = examples
-          .map(
-            (example) =>
-              `<button class="btn-secondary" onclick="fillExample('${
-                example.drg
-              }', '${example.zip || ""}', '${example.radius || ""}')">${
-                example.label
-              }</button>`
-          )
-          .join("");
+        if (!question) {
+          showError("Please enter a question");
+          return;
+        }
 
+        const resultsDiv = document.getElementById("results");
+        resultsDiv.innerHTML =
+          '<div class="loading">🤖 AI is thinking... Please wait...</div>';
+
+        try {
+          const response = await fetch("/ask/", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              question: question,
+              user_location: userLocation || null,
+            }),
+          });
+
+          const data = await response.json();
+
+          if (response.ok) {
+            displayAIResults(data, question);
+          } else {
+            showError(`AI Error: ${data.detail || "Unknown error"}`);
+          }
+        } catch (error) {
+          showError(`Network Error: ${error.message}`);
+        }
+      }
+
+      function displayAIResults(data, question) {
+        const resultsDiv = document.getElementById("results");
+
+        let html = `
+          <h2>🤖 AI Answer</h2>
+          <div class="ai-response" style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+            <p><strong>Question:</strong> ${question}</p>
+            <p><strong>Answer:</strong> ${data.answer}</p>
+            <p><strong>Confidence:</strong> ${(data.confidence * 100).toFixed(
+              1
+            )}%</p>
+            ${
+              data.explanation
+                ? `<p><strong>Explanation:</strong> ${data.explanation}</p>`
+                : ""
+            }
+            ${
+              data.sql_query
+                ? `<details><summary><strong>View Generated SQL Query</strong></summary><pre style="background: #2c3e50; color: #ecf0f1; padding: 15px; border-radius: 4px; overflow-x: auto;">${data.sql_query}</pre></details>`
+                : ""
+            }
+          </div>
+        `;
+
+        if (data.providers && data.providers.length > 0) {
+          html += `<h3>📊 Found ${data.providers.length} Provider(s)</h3>`;
+
+          data.providers.forEach((provider) => {
+            const costClass =
+              provider.average_covered_charges < 50000 ? "cost-highlight" : "";
+            const providerRatingClass =
+              provider.provider_rating && provider.provider_rating >= 8
+                ? "rating-highlight"
+                : "";
+            const procedureRatingClass =
+              provider.procedure_rating && provider.procedure_rating >= 8
+                ? "rating-highlight"
+                : "";
+
+            html += `
+              <div class="result-item ${costClass} ${providerRatingClass} ${procedureRatingClass}">
+                <div class="provider-name">${provider.provider_name}</div>
+                <div class="provider-details">
+                  <div class="detail-item">
+                    <div class="detail-label">Location</div>
+                    <div class="detail-value">${provider.provider_city}, ${
+              provider.provider_state
+            } ${provider.provider_zip_code}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Procedure</div>
+                    <div class="detail-value">${provider.drg_code}: ${
+              provider.drg_description
+            }</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Estimated Cost</div>
+                    <div class="detail-value">$${provider.average_covered_charges.toLocaleString()}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Actual Payments</div>
+                    <div class="detail-value">$${provider.average_total_payments.toLocaleString()}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Medicare Payments</div>
+                    <div class="detail-value">$${provider.average_medicare_payments.toLocaleString()}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Total Discharges</div>
+                    <div class="detail-value">${provider.total_discharges}</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Provider Rating</div>
+                    <div class="detail-value">${
+                      provider.provider_rating
+                        ? `${provider.provider_rating}/10 ⭐`
+                        : "No rating available"
+                    }</div>
+                  </div>
+                  <div class="detail-item">
+                    <div class="detail-label">Procedure Rating</div>
+                    <div class="detail-value">${
+                      provider.procedure_rating
+                        ? `${provider.procedure_rating}/10 ⭐`
+                        : "No rating available"
+                    }</div>
+                  </div>
+                  ${
+                    provider.distance_km
+                      ? `<div class="detail-item"><div class="detail-label">Distance</div><div class="detail-value">${provider.distance_km} km</div></div>`
+                      : ""
+                  }
+                </div>
+              </div>
+            `;
+          });
+        } else if (!data.is_out_of_scope) {
+          html +=
+            '<div class="no-results">No providers found matching your criteria.</div>';
+        }
+
+        resultsDiv.innerHTML = html;
+      }
+
+      function clearAIForm() {
+        document.getElementById("ai_question").value = "";
+        document.getElementById("user_location").value = "";
+        document.getElementById("results").innerHTML = "";
+      }
+
+      // Tab switching function
+      function switchTab(tabName) {
+        // Hide all tab contents
+        const tabContents = document.querySelectorAll(".tab-content");
+        tabContents.forEach((content) => {
+          content.classList.remove("active");
+        });
+
+        // Remove active class from all tab buttons
+        const tabButtons = document.querySelectorAll(".tab-button");
+        tabButtons.forEach((button) => {
+          button.classList.remove("active");
+        });
+
+        // Show selected tab content
         document
-          .querySelector(".search-buttons")
-          .insertAdjacentHTML("beforeend", examplesHtml);
+          .getElementById(tabName + "-tab-content")
+          .classList.add("active");
+
+        // Add active class to selected tab button
+        document.getElementById(tabName + "-tab").classList.add("active");
+
+        // Clear results when switching tabs
+        document.getElementById("results").innerHTML = "";
+      }
+
+      function fillAIExample(question, location) {
+        document.getElementById("ai_question").value = question;
+        document.getElementById("user_location").value = location;
       }
 
       function fillExample(drg, zip, radius) {
@@ -401,7 +852,8 @@
 
       // Initialize the page
       document.addEventListener("DOMContentLoaded", function () {
-        addExampleSearches();
+        // AI tab is already active by default
+        // No need to add example buttons dynamically since they're now in the HTML
       });
     </script>
   </body>
