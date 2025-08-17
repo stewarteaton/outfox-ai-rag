@@ -1,3 +1,241 @@
+# Healthcare Cost Navigator (MVP)
+
+A web service that enables patients to search for hospitals offering MS-DRG procedures, view estimated prices & quality ratings, and interact with an AI assistant for natural language queries.
+
+## Features
+
+- **Hospital Search**: Find hospitals by MS-DRG procedure, ZIP code, and radius
+- **Cost Comparison**: View estimated prices sorted by cost for specific procedures
+- **Quality Ratings**: See star ratings (1-10 scale) for each provider
+- **AI Assistant**: Natural language interface for healthcare cost and quality queries
+- **Data Source**: Uses real CMS (Centers for Medicare & Medicaid Services) data
+- **Normalized Schema**: Efficient database design for fast searches and accurate pricing
+
+## Architecture
+
+- **Backend**: FastAPI with async SQLAlchemy 2.0
+- **Database**: PostgreSQL with async driver and proper normalization
+- **AI Integration**: OpenAI API for natural language processing
+- **Containerization**: Docker Compose for easy deployment
+- **Database Migrations**: Alembic for schema management
+
+## Database Schema
+
+### Normalized Design
+
+The database uses a properly normalized schema to efficiently handle the many-to-many relationship between hospitals and procedures:
+
+#### 1. **Providers Table** (Hospitals)
+
+- `provider_id`: Unique CMS provider identifier
+- `provider_name`: Hospital name
+- `provider_city/state/zip_code`: Location information
+- **Indexes**: ZIP code, state for fast geographic searches
+
+#### 2. **DRGs Table** (Procedures)
+
+- `drg_code`: MS-DRG procedure code (e.g., "470" for knee replacement)
+- `drg_description`: Human-readable procedure description
+- **Indexes**: DRG code and description for fast procedure searches
+
+#### 3. **ProviderProcedure Table** (Pricing Data)
+
+- `provider_id`: Foreign key to providers
+- `drg_code`: Foreign key to DRGs
+- `total_discharges`: Number of procedures performed
+- `average_covered_charges`: Estimated cost
+- `average_total_payments`: Actual payments
+- `average_medicare_payments`: Medicare reimbursement
+- **Unique Constraint**: One record per provider-DRG combination
+- **Indexes**: Charges and payments for cost-based sorting
+
+#### 4. **ProviderRating Table** (Quality Metrics)
+
+- `provider_id`: Foreign key to providers
+- `rating`: Quality rating (1-10 scale)
+- **Indexes**: Rating for quality-based sorting
+
+### Benefits of This Design
+
+- **Eliminates Data Duplication**: Each provider-DRG combination has one pricing record
+- **Fast Searches**: Proper indexing for ZIP code, DRG, and cost queries
+- **Data Integrity**: Foreign key constraints prevent orphaned records
+- **Scalability**: Easy to add new procedures or providers without affecting existing data
+
+## Quick Start
+
+### Prerequisites
+
+- Docker Desktop installed and running
+- OpenAI API key
+
+### 1. Clone and Setup
+
+```bash
+git clone <your-repo-url>
+cd outfox-mvp
+```
+
+### 2. Environment Configuration
+
+Create a `.env` file in the root directory:
+
+```bash
+OPENAI_API_KEY=your_openai_api_key_here
+DATABASE_URL=postgresql+asyncpg://postgres:password@db:5432/healthcare_navigator
+POSTGRES_DB=healthcare_navigator
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=password
+```
+
+**Get your OpenAI API key from**: [https://platform.openai.com/api-keys](https://platform.openai.com/api-keys)
+
+### 3. Download CMS Data
+
+Download the sample CMS data and place it in the `data/` directory:
+
+```bash
+mkdir -p data
+# Download from: https://catalog.data.gov/dataset/medicare-inpatient-hospitals-by-provider-and-service-9af02/resource/e51cf14c-615a-4efe-ba6b-3a3ef15dcfb0
+# Place the CSV file in data/sample_prices_ny.csv
+```
+
+### 4. Start the Application
+
+```bash
+# Build and start all services
+docker compose up --build -d
+
+# Check if services are running
+docker compose ps
+```
+
+### 5. Setup Database Schema
+
+```bash
+# Create initial migration
+docker compose exec app alembic revision --autogenerate -m "Initial schema with normalized design"
+
+# Apply migrations
+docker compose exec app alembic upgrade head
+
+# Verify tables were created
+docker compose exec db psql -U postgres -d healthcare_navigator -c "\dt"
+```
+
+### 6. Load Sample Data
+
+```bash
+# Run the ETL script to populate the database
+docker compose exec app python scripts/etl.py
+```
+
+### 7. Access the API
+
+- **API Documentation**: http://localhost:8000/docs
+- **Health Check**: http://localhost:8000/health
+- **Base URL**: http://localhost:8000
+
+## API Endpoints
+
+### GET /providers
+
+Search for hospitals by DRG, ZIP code, and radius.
+
+**Parameters:**
+
+- `drg` (string): MS-DRG code or description
+- `zip` (string): ZIP code for location search
+- `radius_km` (integer): Search radius in kilometers
+
+**Example:**
+
+```bash
+curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=40"
+```
+
+**Response:**
+
+```json
+[
+  {
+    "provider_id": "330393",
+    "provider_name": "Mount Sinai Hospital",
+    "provider_city": "New York",
+    "provider_state": "NY",
+    "provider_zip_code": "10029",
+    "ms_drg_definition": "Major Joint Replacement",
+    "average_covered_charges": 45000.0,
+    "average_total_payments": 38000.0,
+    "rating": 8.5
+  }
+]
+```
+
+### POST /ask
+
+Natural language interface for healthcare queries.
+
+**Request Body:**
+
+```json
+{
+  "question": "Who has the best ratings for heart surgery near 10032?"
+}
+```
+
+**Example:**
+
+```bash
+curl -X POST "http://localhost:8000/ask" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is the cheapest hospital for knee replacement near 10001?"}'
+```
+
+**Response:**
+
+```json
+{
+  "answer": "Based on the data, Mount Sinai Hospital offers knee replacement (DRG 470) at $45,000, which is the most affordable option within 25 miles of 10001. They also have a rating of 8.5/10.",
+  "data_source": "CMS Medicare data and provider ratings"
+}
+```
+
+## Sample AI Assistant Prompts
+
+The AI assistant can answer various healthcare cost and quality questions:
+
+1. **"What's the cheapest hospital for knee replacement near me?"**
+2. **"Which hospitals have the best ratings for heart surgery?"**
+3. **"Who is cheapest for DRG 470 within 25 miles of 10001?"**
+4. **"What are the quality ratings for hospitals in New York?"**
+5. **"Which providers offer the best value for cardiac procedures?"**
+
+## ETL Process
+
+### Data Flow
+
+1. **CMS CSV Import**: Reads raw Medicare data with proper encoding handling
+2. **Data Cleaning**: Normalizes column names, handles missing values, converts data types
+3. **Schema Creation**: Creates normalized tables with proper relationships
+4. **Data Loading**: Populates tables in correct order (DRGs → Providers → Procedures → Ratings)
+5. **Validation**: Ensures data integrity and completeness
+
+### Data Quality Features
+
+- **Encoding Detection**: Automatically detects and handles various CSV encodings
+- **Data Type Conversion**: Ensures proper types for database storage
+- **Duplicate Removal**: Eliminates duplicate provider-DRG combinations
+- **Missing Value Handling**: Provides sensible defaults for incomplete data
+
+## Development
+
+### Project Structure
+
+```
+outfox-mvp/
+├── app
+```
 
 ### Local Development
 
@@ -27,6 +265,7 @@ docker compose up -d
 ## Testing
 
 ### Manual Testing
+
 ```bash
 # Test database connection
 curl http://localhost:8000/test-db
@@ -41,6 +280,7 @@ curl -X POST "http://localhost:8000/ask" \
 ```
 
 ### End-to-End Testing
+
 1. Start the application
 2. Load sample data
 3. Test search functionality
@@ -52,6 +292,7 @@ curl -X POST "http://localhost:8000/ask" \
 ### Common Issues
 
 **Container won't start:**
+
 ```bash
 docker compose logs app
 docker compose down
@@ -59,12 +300,14 @@ docker compose up --build -d
 ```
 
 **Database connection errors:**
+
 ```bash
 docker compose ps  # Check if db service is running
 docker compose logs db
 ```
 
 **ETL script fails:**
+
 ```bash
 # Check if CMS data file exists
 ls -la data/
@@ -73,6 +316,7 @@ head -5 data/cms_data.csv
 ```
 
 **OpenAI API errors:**
+
 - Verify API key in `.env` file
 - Check API key permissions and billing status
 
@@ -92,6 +336,7 @@ head -5 data/cms_data.csv
 ## Deployment
 
 ### Production Considerations
+
 - Use proper secrets management
 - Implement HTTPS/TLS
 - Add authentication and authorization
@@ -100,6 +345,7 @@ head -5 data/cms_data.csv
 - Implement rate limiting
 
 ### Docker Production
+
 ```bash
 # Build production image
 docker build -t healthcare-navigator:prod .
@@ -123,6 +369,7 @@ docker run -p 8000:8000 --env-file .env.prod healthcare-navigator:prod
 ## Support
 
 For issues and questions:
+
 1. Check the troubleshooting section
 2. Review Docker and FastAPI logs
 3. Open an issue in the repository
