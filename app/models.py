@@ -14,6 +14,10 @@ class Provider(Base):
     provider_state = Column(String(2))
     provider_zip_code = Column(String(10))
     
+    # Add these new fields for radius search
+    latitude = Column(Float, nullable=True)
+    longitude = Column(Float, nullable=True)
+    
     # Relationships
     procedures = relationship("ProviderProcedure", back_populates="provider")
     ratings = relationship("ProviderRating", back_populates="provider")
@@ -21,6 +25,7 @@ class Provider(Base):
     __table_args__ = (
         Index('idx_provider_zip', 'provider_zip_code'),
         Index('idx_provider_state', 'provider_state'),
+        Index('idx_coordinates', 'latitude', 'longitude'),  # New spatial index
     )
 
 class DRG(Base):
