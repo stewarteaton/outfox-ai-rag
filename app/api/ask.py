@@ -52,18 +52,29 @@ async def ask_question(
         )
         
         # Convert result to response model
-        response = AskResponse(
-            answer=result["answer"],
-            sql_query=result.get("sql_query"),
-            providers=result.get("providers"),
-            total_count=result.get("total_count"),
-            confidence=result["confidence"],
-            explanation=result.get("explanation"),
-            is_out_of_scope=result["is_out_of_scope"]
-        )
-        
-        logger.info(f"Successfully processed question: {request.question[:50]}...")
-        return response
+        try:
+            response = AskResponse(
+                answer=result["answer"],
+                sql_query=result.get("sql_query"),
+                providers=result.get("providers"),
+                total_count=result.get("total_count"),
+                confidence=result["confidence"],
+                explanation=result.get("explanation"),
+                is_out_of_scope=result["is_out_of_scope"]
+            )
+            
+            logger.info(f"Successfully processed question: {request.question[:50]}...")
+            return response
+            
+        except Exception as e:
+            logger.error(f"Error creating response model: {e}")
+            # Fallback to a safe response
+            return AskResponse(
+                answer="I found some results but encountered an issue formatting them. Please try rephrasing your question.",
+                confidence=result.get("confidence", 0.5),
+                explanation="Data formatting error occurred",
+                is_out_of_scope=False
+            )
         
     except HTTPException:
         raise
