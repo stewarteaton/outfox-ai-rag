@@ -1,11 +1,13 @@
 import pandas as pd
 import asyncio
 import random
+import requests
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy import text, select, delete
 import os
 import sys
+import aiohttp
 
 # Add the app directory to the path so we can import models
 sys.path.append(os.path.join(os.path.dirname(__file__), '..'))
@@ -109,11 +111,63 @@ def clean_cms_data(df):
     print(f"Cleaned data shape: {df.shape}")
     return df
 
+async def get_zip_coordinates_async(session, zip_code):
+    """Get coordinates for a ZIP code asynchronously"""
+    url = f"https://api.zippopotam.us/US/{zip_code}"
+    try:
+        async with session.get(url, timeout=5) as response:
+            if response.status == 200:
+                data = await response.json()
+                return zip_code, float(data['places'][0]['latitude']), float(data['places'][0]['longitude'])
+    except Exception as e:
+        print(f"Error getting coordinates for {zip_code}: {e}")
+    return zip_code, None, None
+
+async def get_all_coordinates_parallel(zip_codes):
+    """Fetch coordinates for multiple ZIP codes in parallel"""
+    print(f"Fetching coordinates for {len(zip_codes)} unique ZIP codes...")
+    
+    # Use aiohttp for async HTTP requests
+    async with aiohttp.ClientSession() as session:
+        # Create tasks for all ZIP codes
+        tasks = [get_zip_coordinates_async(session, zip_code) for zip_code in zip_codes]
+        
+        # Execute all requests in parallel
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Convert results to dictionary
+        coordinates = {}
+        for result in results:
+            if isinstance(result, tuple) and len(result) == 3:
+                zip_code, lat, lng = result
+                if lat and lng:
+                    coordinates[zip_code] = (lat, lng)
+        
+        print(f"Successfully fetched coordinates for {len(coordinates)} ZIP codes")
+        return coordinates
+
 async def load_drgs(df, async_session):
     """Load unique DRGs"""
     async with async_session() as session:
-        # Clear existing DRGs
+        # Clear existing data in the correct order (child tables first)
+        print("Clearing existing data...")
+        
+        # Delete child tables first
+        await session.execute(delete(ProviderProcedure))
+        print("Cleared provider_procedures table")
+        
+        await session.execute(delete(ProviderRating))
+        print("Cleared provider_ratings table")
+        
+        # Then delete parent tables
+        await session.execute(delete(Provider))
+        print("Cleared providers table")
+        
         await session.execute(delete(DRG))
+        print("Cleared drgs table")
+        
+        await session.commit()
+        print("All existing data cleared")
         
         # Get unique DRGs
         unique_drgs = df[['drg_code', 'drg_description']].drop_duplicates()
@@ -130,34 +184,45 @@ async def load_drgs(df, async_session):
         print("DRGs loaded successfully!")
 
 async def load_providers(df, async_session):
-    """Load unique providers"""
+    """Load unique providers with coordinates"""
     async with async_session() as session:
-        # Clear existing providers
-        await session.execute(delete(Provider))
-        
         # Get unique providers
         unique_providers = df[['provider_id', 'provider_name', 'provider_city', 'provider_state', 'provider_zip_code']].drop_duplicates()
         print(f"Loading {len(unique_providers)} unique providers...")
         
+        # Get all unique ZIP codes
+        unique_zip_codes = unique_providers['provider_zip_code'].unique()
+        
+        # Fetch all coordinates in parallel
+        coordinates_dict = await get_all_coordinates_parallel(unique_zip_codes)
+        
+        # Load providers with coordinates
         for _, row in unique_providers.iterrows():
+            zip_code = str(row['provider_zip_code'])
+            lat, lng = coordinates_dict.get(zip_code, (None, None))
+            
+            if lat and lng:
+                print(f"Using coordinates for {zip_code}: {lat}, {lng}")
+            else:
+                print(f"No coordinates for {zip_code}")
+            
             provider = Provider(
                 provider_id=str(row['provider_id']),
                 provider_name=str(row['provider_name']),
                 provider_city=str(row['provider_city']),
                 provider_state=str(row['provider_state']),
-                provider_zip_code=str(row['provider_zip_code'])
+                provider_zip_code=zip_code,
+                latitude=lat,
+                longitude=lng
             )
             session.add(provider)
         
         await session.commit()
-        print("Providers loaded successfully!")
+        print("Providers loaded successfully with coordinates!")
 
 async def load_provider_procedures(df, async_session):
     """Load provider-procedure combinations with pricing"""
     async with async_session() as session:
-        # Clear existing procedures
-        await session.execute(delete(ProviderProcedure))
-        
         print(f"Loading {len(df)} provider-procedure combinations...")
         
         for _, row in df.iterrows():
@@ -177,9 +242,6 @@ async def load_provider_procedures(df, async_session):
 async def generate_ratings(async_session):
     """Generate mock ratings for each provider"""
     async with async_session() as session:
-        # Clear existing ratings
-        await session.execute(delete(ProviderRating))
-        
         # Get all providers
         result = await session.execute(select(Provider.provider_id))
         provider_ids = [row[0] for row in result.fetchall()]
