@@ -1,50 +1,56 @@
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.database import create_tables, get_db
-from app.models import Provider, ProviderRating
+from app.database import create_tables
+from app.api.providers import router as providers_router
+import logging
 
-app = FastAPI(title="Healthcare Cost Navigator", version="1.0.0")
+# Configure logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="Healthcare Cost Navigator", 
+    version="1.0.0",
+    description="A web service for searching hospitals by procedure, location, and cost"
+)
 
 # Add CORS middleware
 app.add_middleware(
-  CORSMiddleware,
-  allow_origins=["*"],
-  allow_credentials=True,
-  allow_methods=["*"],
-  allow_headers=["*"],
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-@app.get("startup")
+@app.on_event("startup")
 async def startup_event():
-  await create_tables()
-  
+    """Initialize application on startup"""
+    logger.info("Starting Healthcare Cost Navigator...")
+    await create_tables()
+    logger.info("Application startup complete")
+
 @app.get("/")
 async def root():
-  return {"message": "Healthcare Cost Navigator API"}
+    """Root endpoint"""
+    return {
+        "message": "Healthcare Cost Navigator API",
+        "version": "1.0.0",
+        "docs": "/docs"
+    }
 
 @app.get("/health")
 async def health_check():
-  return {"status": "healthy"}
+    """Health check endpoint"""
+    return {"status": "healthy"}
 
-@app.get("/test-db")
-async def test_db(db: AsyncSession = Depends(get_db)):
-  try:
-    # Test a smimple query
-    result = await db.execute(text("SELECT 1"))
-    return { "database": "connected", "test_query": result.scalar()}
-  except Exception as e:
-    return { "database": "error", "error": str(e)}
+# Include API routers
+app.include_router(providers_router)
+logger.info("Providers router included successfully")
 
-@app.get("/providers")
-async def search_providers(
-  drg: str,
-  zip: str,
-  radius_km: float = 25.0,
-):    
-  return {"message": "Providers search endpoint"}
-
-@app.post("/ask")
-async def ask_question(question: str):
-  return {"message": "AI assistant endpoint"}
+# Add a catch-all for undefined routes
+@app.get("/{path:path}")
+async def catch_all(path: str):
+    """Catch-all for undefined routes"""
+    from fastapi import HTTPException
+    raise HTTPException(status_code=404, detail=f"Endpoint /{path} not found")
