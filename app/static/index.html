@@ -639,7 +639,7 @@
                                 ? `
                                 <div class="detail-item">
                                     <div class="detail-label">Distance</div>
-                                    <div class="detail-value">${provider.distance_km} km</div>
+                                    <div class="detail-value">${Math.round(provider.distance_km * 0.621371 * 10) / 10} miles</div>
                                 </div>
                             `
                                 : ""
@@ -792,7 +792,7 @@
                   </div>
                   ${
                     provider.distance_km
-                      ? `<div class="detail-item"><div class="detail-label">Distance</div><div class="detail-value">${provider.distance_km} km</div></div>`
+                      ? `<div class="detail-item"><div class="detail-label">Distance</div><div class="detail-value">${Math.round(provider.distance_km * 0.621371 * 10) / 10} miles</div></div>`
                       : ""
                   }
                 </div>
