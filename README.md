@@ -312,7 +312,7 @@ docker compose logs db
 # Check if CMS data file exists
 ls -la data/
 # Verify file format
-head -5 data/cms_data.csv
+head -5 data/sample_prices_ny.csv
 ```
 
 **OpenAI API errors:**
