@@ -136,8 +136,8 @@
         border-left: 4px solid #27ae60;
       }
       .rating-highlight {
-        background: #fff3cd;
-        border-left: 4px solid #f39c12;
+        background: #fff8dc;
+        border-left: 4px solid #ffd700;
       }
     </style>
   </head>
@@ -248,7 +248,10 @@
           return;
         }
 
-        let html = `<h2>Found ${data.providers.length} Provider(s)</h2>`;
+        let html = `<h2>Found ${data.providers.length} Provider(s)</h2>
+                    <p style="text-align: center; color: #7f8c8d; font-style: italic; margin-bottom: 20px;">
+                      Results are sorted by Estimated Cost (lowest to highest)
+                    </p>`;
 
         data.providers.forEach((provider) => {
           const costClass =
@@ -344,10 +347,10 @@
             label: "Knee Replacement in NYC",
           },
           {
-            drg: "heart surgery",
+            drg: "heart",
             zip: "10001",
             radius: "50",
-            label: "Heart Surgery near NYC",
+            label: "Heart Procedures near NYC",
           },
           { drg: "cardiac", label: "All Cardiac Procedures" },
         ];
