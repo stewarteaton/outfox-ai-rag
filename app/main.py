@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from app.database import create_tables
 from app.api.providers import router as providers_router
 import logging
@@ -23,6 +25,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount static files
+app.mount("/static", StaticFiles(directory="app/static"), name="static")
+
 @app.on_event("startup")
 async def startup_event():
     """Initialize application on startup"""
@@ -32,12 +37,8 @@ async def startup_event():
 
 @app.get("/")
 async def root():
-    """Root endpoint"""
-    return {
-        "message": "Healthcare Cost Navigator API",
-        "version": "1.0.0",
-        "docs": "/docs"
-    }
+    """Serve the HTML interface"""
+    return FileResponse("app/static/index.html")
 
 @app.get("/health")
 async def health_check():
