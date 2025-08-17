@@ -28,7 +28,8 @@ class ProviderResponse(BaseModel):
     average_covered_charges: float
     average_total_payments: float
     average_medicare_payments: float
-    rating: Optional[float] = None
+    provider_rating: Optional[float] = None  # Overall provider rating
+    procedure_rating: Optional[float] = None  # Procedure-specific rating
     distance_km: Optional[float] = None
 
 class ProviderListResponse(BaseModel):

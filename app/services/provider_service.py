@@ -61,7 +61,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating,
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating,
                     -- Calculate distance in kilometers using simpler formula (approximate but faster)
                     (
                         ABS(p.latitude - :search_lat) * 111.32 + ABS(p.longitude - :search_lng) * 111.32
@@ -109,7 +110,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating,
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating,
                     -- Calculate distance in kilometers using simpler formula (approximate but faster)
                     (
                         ABS(p.latitude - :search_lat) * 111.32 + ABS(p.longitude - :search_lng) * 111.32
@@ -173,7 +175,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating,
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating,
                     -- Calculate distance in kilometers using simpler formula (approximate but faster)
                     (
                         ABS(p.latitude - :search_lat) * 111.32 + ABS(p.longitude - :search_lng) * 111.32
@@ -221,7 +224,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating,
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating,
                     -- Calculate distance in kilometers using simpler formula (approximate but faster)
                     (
                         ABS(p.latitude - :search_lat) * 111.32 + ABS(p.longitude - :search_lng) * 111.32
@@ -276,7 +280,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating
                 FROM providers p
                 JOIN provider_procedures pp ON p.provider_id = pp.provider_id
                 JOIN drgs d ON pp.drg_code = d.drg_code
@@ -301,7 +306,8 @@ class ProviderService:
                     pp.average_covered_charges,
                     pp.average_total_payments,
                     pp.average_medicare_payments,
-                    pr.rating
+                    pr.rating as provider_rating,
+                    pp.quality_rating as procedure_rating
                 FROM providers p
                 JOIN provider_procedures pp ON p.provider_id = pp.provider_id
                 JOIN drgs d ON pp.drg_code = d.drg_code
@@ -371,6 +377,7 @@ class ProviderService:
             average_covered_charges=row.average_covered_charges,
             average_total_payments=row.average_total_payments,
             average_medicare_payments=row.average_medicare_payments,
-            rating=row.rating,
+            provider_rating=getattr(row, 'provider_rating', None),
+            procedure_rating=getattr(row, 'procedure_rating', None),
             distance_km=distance_km
         ) 
