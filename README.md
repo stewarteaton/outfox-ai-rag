@@ -331,7 +331,7 @@ curl -X POST "http://localhost:8000/ask" \
 # Quality-focused search
 curl -X POST "http://localhost:8000/ask" \
   -H "Content-Type: application/json" \
-  -d '{"question": "Show me hospitals with the highest quality ratings for surgery near me"}'
+  -d '{"question": "Show me hospitals with the highest quality ratings for respiratory infections"}'
 ```
 
 **Response:**
@@ -372,13 +372,13 @@ The AI assistant can answer various healthcare cost and quality questions using 
 
 1. **"What's the cheapest hospital for knee replacement near me?"**
 2. **"Who has the lowest cost for hip replacement within 50 miles of 10001?"**
-3. **"Show me the most affordable options for heart surgery near NYC"**
+3. **"Show me the most affordable options for heart procedures near NYC"**
 4. **"What are the cheapest hospitals for DRG 470?"**
 5. **"Find the lowest cost providers for appendectomy near 10032"**
 
 ### Quality-Focused Queries
 
-6. **"Which hospitals have the best ratings for surgery?"**
+6. **"Which hospitals have the best ratings for diabetes?"**
 7. **"Show me providers with the highest quality ratings for cardiac procedures"**
 8. **"Who has the best performance for knee replacement near me?"**
 9. **"Find hospitals with top ratings for heart failure treatment"**
@@ -389,14 +389,14 @@ The AI assistant can answer various healthcare cost and quality questions using 
 11. **"Who is cheapest for DRG 470 within 25 miles of 10001?"**
 12. **"Find heart procedures within 30 miles of New York"**
 13. **"Show me knee replacement options near Brooklyn"**
-14. **"What hospitals offer hip surgery within 40 miles of 10001?"**
+14. **"What hospitals offer hip replacement within 40 miles of 10001?"**
 
 ### Combined Queries
 
 15. **"What are the quality ratings for hospitals in New York?"**
 16. **"Which providers offer the best value for cardiac procedures?"**
 17. **"Find the best rated and most affordable knee replacement near me"**
-18. **"Show me hospitals with good ratings and reasonable prices for heart surgery"**
+18. **"Show me hospitals with good ratings and reasonable prices for heart procedures"**
 
 ### Specific Medical Procedures
 
