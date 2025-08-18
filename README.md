@@ -7,9 +7,11 @@ A web service that enables patients to search for hospitals offering MS-DRG proc
 - **Hospital Search**: Find hospitals by MS-DRG procedure, ZIP code, and radius with precise geographic coordinates
 - **Cost Comparison**: View estimated prices sorted by cost for specific procedures
 - **Quality Ratings**: See DRG-specific quality ratings (1-10 scale) for each provider-procedure combination
-- **AI Assistant**: Natural language interface for healthcare cost and quality queries
+- **AI Assistant**: Natural language interface that converts questions to SQL queries
+- **Geographic Search**: Precise radius-based searches using latitude/longitude coordinates
 - **Data Source**: Uses real CMS (Centers for Medicare & Medicaid Services) data
 - **Normalized Schema**: Efficient database design for fast searches and accurate pricing
+- **Real-time Queries**: Dynamic SQL generation and execution for complex healthcare questions
 
 ## Architecture
 
@@ -18,6 +20,88 @@ A web service that enables patients to search for hospitals offering MS-DRG proc
 - **AI Integration**: OpenAI API for natural language processing
 - **Containerization**: Docker Compose for easy deployment
 - **Database Migrations**: Alembic for schema management
+
+## Architecture Decisions & Trade-offs
+
+### Database Design Choices
+
+**Normalized Schema vs. Denormalized**
+
+- **Choice**: Fully normalized 3NF design
+- **Trade-off**: More complex queries but eliminates data duplication
+- **Benefit**: Data integrity, easier updates, smaller storage footprint
+- **Cost**: Requires JOINs for most queries
+
+**Quality Rating Storage**
+
+- **Choice**: Store quality ratings in both `provider_procedures` (procedure-specific) and `provider_ratings` (overall provider)
+- **Trade-off**: Some data redundancy but enables flexible querying
+- **Benefit**: Can search by procedure quality or overall provider quality
+- **Cost**: Slightly more complex data model
+
+### API Design Decisions
+
+**RESTful vs. GraphQL**
+
+- **Choice**: RESTful API with specific endpoints
+- **Trade-off**: Less flexible than GraphQL but simpler to implement and cache
+- **Benefit**: Easy to understand, good caching, simple client integration
+- **Cost**: Multiple API calls for complex data requirements
+
+**Async vs. Synchronous**
+
+- **Choice**: Fully async backend with async database operations
+- **Trade-off**: More complex error handling but better scalability
+- **Benefit**: Higher throughput, better resource utilization
+- **Cost**: More complex debugging and testing
+
+### AI Integration Trade-offs
+
+**OpenAI GPT-4 vs. Local Models**
+
+- **Choice**: OpenAI GPT-4 for SQL generation
+- **Trade-off**: Dependency on external service vs. local control
+- **Benefit**: High accuracy, no model training required
+- **Cost**: API costs, network latency, potential rate limits
+
+**Template-based vs. Free-form Generation**
+
+- **Choice**: Hybrid approach with strict rules and fallback templates
+- **Trade-off**: Less creative but more reliable
+- **Benefit**: Consistent query structure, better error handling
+- **Cost**: May miss edge cases, requires template maintenance
+
+### Performance Considerations
+
+**Database Indexing Strategy**
+
+- **Choice**: Comprehensive indexing on search fields
+- **Trade-off**: Slower writes but much faster reads
+- **Benefit**: Sub-second response times for complex queries
+- **Cost**: Increased storage, slower INSERT/UPDATE operations
+
+**Caching Strategy**
+
+- **Choice**: No caching implemented in MVP
+- **Trade-off**: Simpler implementation but slower repeated queries
+- **Benefit**: Always fresh data, no cache invalidation complexity
+- **Cost**: Higher database load, slower response times
+
+### Security & Compliance
+
+**Data Exposure**
+
+- **Choice**: Expose all CMS data through API
+- **Trade-off**: Transparency vs. potential privacy concerns
+- **Benefit**: Full data access for users
+- **Cost**: Need to ensure no PII is exposed
+
+**Authentication**
+
+- **Choice**: No authentication in MVP
+- **Trade-off**: Simplicity vs. security
+- **Benefit**: Easy to test and integrate
+- **Cost**: No access control, potential abuse
 
 ## Database Schema
 
@@ -112,7 +196,7 @@ mkdir -p data
 # Place the CSV file in data/sample_prices_ny.csv
 ```
 
-### 4. Start the Application
+### 4. Docker Compose Setup
 
 ```bash
 # Build and start all services
@@ -120,26 +204,36 @@ docker compose up --build -d
 
 # Check if services are running
 docker compose ps
+
+# View logs if needed
+docker compose logs app
+docker compose logs db
 ```
 
-### 5. Setup Database Schema
+### 5. Database Schema Setup
 
 ```bash
-# Create initial migration
-docker compose exec app alembic revision --autogenerate -m "Initial schema with normalized design"
-
-# Apply migrations
+# Apply all migrations (including quality_rating and coordinates)
 docker compose exec app alembic upgrade head
 
 # Verify tables were created
 docker compose exec db psql -U postgres -d healthcare_navigator -c "\dt"
+
+# Check table structure
+docker compose exec db psql -U postgres -d healthcare_navigator -c "\d provider_procedures"
+docker compose exec db psql -U postgres -d healthcare_navigator -c "\d providers"
 ```
 
-### 6. Load Sample Data
+### 6. Database Seeding
 
 ```bash
 # Run the ETL script to populate the database
 docker compose exec app python scripts/etl.py
+
+# Verify data was loaded
+docker compose exec db psql -U postgres -d healthcare_navigator -c "SELECT COUNT(*) FROM providers;"
+docker compose exec db psql -U postgres -d healthcare_navigator -c "SELECT COUNT(*) FROM provider_procedures;"
+docker compose exec db psql -U postgres -d healthcare_navigator -c "SELECT COUNT(*) FROM drgs;"
 ```
 
 ### 7. Access the API
@@ -148,7 +242,7 @@ docker compose exec app python scripts/etl.py
 - **Health Check**: http://localhost:8000/health
 - **Base URL**: http://localhost:8000
 
-## API Endpoints
+## API Endpoints & Sample cURL Commands
 
 ### GET /providers
 
@@ -160,10 +254,23 @@ Search for hospitals by DRG, ZIP code, and radius.
 - `zip` (string): ZIP code for location search
 - `radius_km` (integer): Search radius in kilometers
 
-**Example:**
+**Sample cURL Commands:**
 
 ```bash
+# Search for knee replacement procedures near NYC
 curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=40"
+
+# Search for heart procedures by description
+curl "http://localhost:8000/providers?drg=heart%20failure&zip=10001&radius_km=25"
+
+# Search for specific DRG code
+curl "http://localhost:8000/providers?drg=291&zip=10001&radius_km=30"
+
+# Search without location constraints
+curl "http://localhost:8000/providers?drg=knee%20replacement"
+
+# Search with larger radius
+curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=100"
 ```
 
 **Response:**
@@ -176,10 +283,12 @@ curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=40"
     "provider_city": "New York",
     "provider_state": "NY",
     "provider_zip_code": "10029",
-    "ms_drg_definition": "Major Joint Replacement",
+    "drg_code": "470",
+    "drg_description": "Major Joint Replacement",
     "average_covered_charges": 45000.0,
     "average_total_payments": 38000.0,
-    "quality_rating": 8.5
+    "quality_rating": 8.5,
+    "provider_rating": 8.2
   }
 ]
 ```
@@ -196,32 +305,175 @@ Natural language interface for healthcare queries.
 }
 ```
 
-**Example:**
+**Sample cURL Commands:**
 
 ```bash
+# Find cheapest knee replacement
 curl -X POST "http://localhost:8000/ask" \
   -H "Content-Type: application/json" \
   -d '{"question": "What is the cheapest hospital for knee replacement near 10001?"}'
+
+# Find best rated providers for heart procedures
+curl -X POST "http://localhost:8000/ask" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Which hospitals have the best ratings for heart procedures near 10001?"}'
+
+# Search by DRG code
+curl -X POST "http://localhost:8000/ask" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Who offers DRG 470 within 25 miles of 10001?"}'
+
+# Find most expensive options
+curl -X POST "http://localhost:8000/ask" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What are the most expensive hospitals for hip replacement?"}'
+
+# Quality-focused search
+curl -X POST "http://localhost:8000/ask" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Show me hospitals with the highest quality ratings for surgery near me"}'
 ```
 
 **Response:**
 
 ```json
 {
-  "answer": "Based on the data, Mount Sinai Hospital offers knee replacement (DRG 470) at $45,000, which is the most affordable option within 25 miles of 10001. They also have a rating of 8.5/10.",
-  "data_source": "CMS Medicare data and provider ratings"
+  "answer": "Based on the data, Mount Sinai Hospital offers knee replacement (DRG 470) at $45,000, which is the most affordable option within 25 miles of 10001. They also have a quality rating of 8.5/10.",
+  "sql_query": "WITH distance_calc AS (SELECT p.provider_id, p.provider_name...",
+  "providers": [...],
+  "total_count": 15,
+  "confidence": 0.95,
+  "explanation": "SQL query generated successfully",
+  "is_out_of_scope": false
 }
 ```
 
-## Sample AI Assistant Prompts
+### GET /health
 
-The AI assistant can answer various healthcare cost and quality questions:
+Health check endpoint.
+
+```bash
+curl "http://localhost:8000/health"
+```
+
+### GET /test-db
+
+Test database connection.
+
+```bash
+curl "http://localhost:8000/test-db"
+```
+
+## AI Assistant Example Prompts
+
+The AI assistant can answer various healthcare cost and quality questions using natural language. Here are 10+ example prompts:
+
+### Cost-Focused Queries
 
 1. **"What's the cheapest hospital for knee replacement near me?"**
-2. **"Which hospitals have the best ratings for surgery?"**
-3. **"Who is cheapest for DRG 470 within 25 miles of 10001?"**
-4. **"What are the quality ratings for hospitals in New York?"**
-5. **"Which providers offer the best value for cardiac procedures?"**
+2. **"Who has the lowest cost for hip replacement within 50 miles of 10001?"**
+3. **"Show me the most affordable options for heart surgery near NYC"**
+4. **"What are the cheapest hospitals for DRG 470?"**
+5. **"Find the lowest cost providers for appendectomy near 10032"**
+
+### Quality-Focused Queries
+
+6. **"Which hospitals have the best ratings for surgery?"**
+7. **"Show me providers with the highest quality ratings for cardiac procedures"**
+8. **"Who has the best performance for knee replacement near me?"**
+9. **"Find hospitals with top ratings for heart failure treatment"**
+10. **"Which providers offer the best quality for DRG 291?"**
+
+### Location-Based Queries
+
+11. **"Who is cheapest for DRG 470 within 25 miles of 10001?"**
+12. **"Find heart procedures within 30 miles of New York"**
+13. **"Show me knee replacement options near Brooklyn"**
+14. **"What hospitals offer hip surgery within 40 miles of 10001?"**
+
+### Combined Queries
+
+15. **"What are the quality ratings for hospitals in New York?"**
+16. **"Which providers offer the best value for cardiac procedures?"**
+17. **"Find the best rated and most affordable knee replacement near me"**
+18. **"Show me hospitals with good ratings and reasonable prices for heart surgery"**
+
+### Specific Medical Procedures
+
+19. **"Who performs the most hip replacements near 10001?"**
+20. **"Find providers for sepsis treatment with good ratings"**
+21. **"Show me pneumonia treatment options near NYC"**
+22. **"Which hospitals specialize in stroke treatment?"**
+
+The AI assistant understands medical terminology, DRG codes, location references, and can combine multiple criteria to find the best matches for your healthcare needs.
+
+## AI Service: NLP to SQL Conversion
+
+The AI service (`app/services/ai_service.py`) converts natural language questions into executable SQL queries using OpenAI's GPT-4 model. Here's how it works:
+
+### How It Works
+
+1. **Question Processing**: Takes natural language questions like "What's the cheapest knee replacement near me?"
+2. **OpenAI Integration**: Uses GPT-4 to generate PostgreSQL queries with specific templates and rules
+3. **Query Validation**: Cleans and validates the generated SQL before execution
+4. **Database Execution**: Runs the query against the healthcare database
+5. **Natural Language Response**: Converts results back to human-readable answers
+
+### Key Features
+
+- **Smart Text Search**: Uses `ILIKE` with wildcards for fuzzy procedure matching
+- **Distance Calculations**: Implements haversine formula for geographic radius searches
+- **Quality Integration**: Combines procedure-specific and provider ratings
+- **Fallback Queries**: Generates backup SQL when AI generation fails
+- **Error Handling**: Robust error handling for malformed queries
+
+### SQL Generation Rules
+
+The AI service follows strict rules to generate valid queries:
+
+- **Text Search**: Always uses `ILIKE '%term%'` for procedure descriptions
+- **Distance Queries**: Uses CTEs (Common Table Expressions) to avoid HAVING clause issues
+- **Joins**: Properly connects providers, procedures, DRGs, and ratings tables
+- **Sorting**: Applies appropriate ORDER BY clauses based on question intent
+- **Limits**: Restricts results to 20 providers for performance
+
+### Example Conversion
+
+**Input**: "What's the cheapest knee replacement near 10001?"
+
+**Generated SQL**:
+
+```sql
+WITH distance_calc AS (
+    SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state,
+           p.provider_zip_code, p.latitude, p.longitude, pp.drg_code,
+           pp.total_discharges, pp.average_covered_charges, pp.average_total_payments,
+           pp.average_medicare_payments, pp.quality_rating, d.drg_description,
+           pr.rating as provider_rating,
+           (3959 * acos(cos(radians(40.7128)) * cos(radians(p.latitude)) *
+            cos(radians(p.longitude) - radians(-74.0060)) +
+            sin(radians(40.7128)) * sin(radians(p.latitude)))) AS distance
+    FROM providers p
+    JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+    JOIN drgs d ON pp.drg_code = d.drg_code
+    LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+    WHERE d.drg_description ILIKE '%knee%replacement%'
+      AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+)
+SELECT * FROM distance_calc
+WHERE distance < 50
+ORDER BY average_covered_charges ASC
+LIMIT 20;
+```
+
+### Confidence Scoring
+
+The service calculates confidence scores based on:
+
+- Query complexity and structure
+- Proper use of text search patterns
+- Distance query implementation
+- Presence of required SQL elements
 
 ## ETL Process
 
@@ -274,7 +526,31 @@ docker compose down -v
 docker compose up -d
 ```
 
-## Testing
+## Demo & Testing
+
+### Live Demo
+
+**Demo Recording**: [Link to recorded demo showing /providers and /ask endpoints working]
+
+> **Note**: To create a demo recording, you can use tools like:
+>
+> - **Screen recording**: OBS Studio, QuickTime (Mac), or built-in Windows Game Bar
+> - **GIF creation**: ScreenToGif, LICEcap, or online tools
+> - **Video editing**: DaVinci Resolve (free), iMovie, or online editors
+>
+> **Recommended demo flow**:
+>
+> 1. Show the `/providers` endpoint with different search parameters
+> 2. Demonstrate the `/ask` endpoint with natural language questions
+> 3. Highlight the SQL generation and execution process
+> 4. Show quality ratings and cost comparisons in action
+
+The demo showcases:
+
+- Natural language queries being converted to SQL
+- Real-time database searches with geographic filtering
+- Quality ratings and cost comparisons
+- AI-generated responses with confidence scoring
 
 ### Manual Testing
 
@@ -298,6 +574,15 @@ curl -X POST "http://localhost:8000/ask" \
 3. Test search functionality
 4. Test AI assistant with various prompts
 5. Verify data accuracy and response quality
+
+### Interactive Testing
+
+Visit the API documentation at http://localhost:8000/docs to:
+
+- Test endpoints interactively
+- See request/response schemas
+- Experiment with different parameters
+- View example responses
 
 ## Troubleshooting
 
