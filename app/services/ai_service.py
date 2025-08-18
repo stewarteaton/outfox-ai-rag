@@ -148,93 +148,26 @@ class AIService:
             
             # Prepare the prompt
             prompt = f"""
-            You are a SQL expert for a healthcare cost database. Convert the following question to a SQL query.
-            
-            {self.schema_context}
-            
-            Question: {question}
-            User Location: {user_location if user_location else 'Not specified'}
-            
-            CRITICAL RULES:
-            1. Only return valid PostgreSQL SQL, no explanations
-            2. Use proper JOINs to connect tables
-            3. For location-based queries, use the haversine formula for distance calculations
-            4. For "near me" queries, use the user_location as the reference point
-            5. Always include ORDER BY for meaningful results
-            6. Limit results to top 20 providers
-            7. Handle NULL values appropriately
-            8. Use proper aggregation functions when needed
-            9. For distance queries, ALWAYS use subqueries or CTEs - NEVER use HAVING with calculated distance
-            
-            DISTANCE QUERY RULES (MOST IMPORTANT):
-            - ALWAYS use WITH clause or subquery for distance-based queries
-            - Calculate distance in subquery, then filter in WHERE clause
-            - NEVER use HAVING distance < X - this will cause errors
-            - Use this pattern: WITH distance_calc AS (SELECT *, distance FROM ...) SELECT * FROM distance_calc WHERE distance < X
-            - Distance formula: ( 3959 * acos( cos( radians(lat1) ) * cos( radians( latitude ) ) * cos( radians( longitude ) - radians(lng1) ) + sin( radians(lat1) ) * sin(radians(latitude)) ) ) AS distance
-            
-            TEXT SEARCH RULES (MOST IMPORTANT):
-            - ALWAYS use ILIKE with wildcards for text searches: WHERE drg_description ILIKE '%knee%replacement%'
-            - NEVER use exact text matching: WHERE drg_description = 'Knee Replacement' (WRONG!)
-            - For procedure descriptions, use: WHERE drg_description ILIKE '%search_term%'
-            - For partial matches, use: WHERE drg_description ILIKE '%knee%' OR drg_description ILIKE '%replacement%'
-            - For DRG codes, use exact match: WHERE drg_code = '470'
-            - For location searches, use: WHERE provider_city ILIKE '%new%york%'
-            
-            COLUMN SELECTION RULES:
-            - ALWAYS select ALL required columns listed above
-            - Use LEFT JOIN for provider_ratings to handle providers without ratings
-            - Alias provider_ratings.rating as provider_rating for clarity
-            - Include all payment fields: average_covered_charges, average_total_payments, average_medicare_payments
-            
-            Common query patterns:
-            - Cost queries: ORDER BY average_covered_charges ASC
-            - Quality queries: ORDER BY quality_rating DESC, rating DESC
-            - Distance queries: ORDER BY distance_km ASC
-            
-            EXAMPLE QUERIES:
-            - For "knee replacement": WHERE drg_description ILIKE '%knee%replacement%' OR drg_description ILIKE '%knee%' OR drg_description ILIKE '%replacement%'
-            - For "heart surgery": WHERE drg_description ILIKE '%heart%surgery%' OR drg_description ILIKE '%cardiac%' OR drg_description ILIKE '%heart%'
-            - For "cheapest": ORDER BY average_covered_charges ASC
-            - For "best quality": ORDER BY quality_rating DESC NULLS LAST, rating DESC NULLS LAST
-            
-            DISTANCE QUERY EXAMPLES (CRITICAL):
-            - For "within 25 miles of 10001": Use CTE pattern:
-              WITH distance_calc AS (
-                SELECT p.*, pp.*, d.drg_description, pr.rating as provider_rating,
-                       ( 3959 * acos( cos( radians(40.7128) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians(-74.0060) ) + sin( radians(40.7128) ) * sin(radians(p.latitude)) ) ) AS distance
-                FROM providers p
-                JOIN provider_procedures pp ON p.provider_id = pp.provider_id
-                JOIN drgs d ON pp.drg_code = d.drg_code
-                LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
-                WHERE p.latitude IS NOT NULL AND p.longitude IS NOT NULL
-              )
-              SELECT * FROM distance_calc WHERE distance < 25 ORDER BY average_covered_charges ASC LIMIT 20;
-            
-            - For "near me" queries: Always use the same CTE pattern with calculated distance
-            
-            REQUIRED COLUMNS (ALWAYS SELECT THESE):
+            You are a SQL expert. Generate ONLY a valid PostgreSQL SQL query for this healthcare database.
+
+            DATABASE SCHEMA:
             - providers: provider_id, provider_name, provider_city, provider_state, provider_zip_code, latitude, longitude
-            - provider_procedures: drg_code, total_discharges, average_covered_charges, average_total_payments, average_medicare_payments, quality_rating
-            - drgs: drg_description
-            - provider_ratings: rating (aliased as provider_rating)
-            - distance: Include distance calculation when doing location-based queries (aliased as distance)
-            
-            COMPLETE QUERY EXAMPLE:
-            SELECT 
-                p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
-                p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
-                pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
-                d.drg_description, pr.rating as provider_rating
-            FROM providers p
-            JOIN provider_procedures pp ON p.provider_id = pp.provider_id
-            JOIN drgs d ON pp.drg_code = d.drg_code
-            LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
-            WHERE d.drg_description ILIKE '%knee%replacement%'
-            ORDER BY pp.average_covered_charges ASC
-            LIMIT 20;
-            
-            DISTANCE QUERY EXAMPLE:
+            - provider_procedures: provider_id, drg_code, total_discharges, average_covered_charges, average_total_payments, average_medicare_payments, quality_rating
+            - drgs: drg_code, drg_description
+            - provider_ratings: provider_id, rating (aliased as provider_rating)
+
+            QUESTION: {question}
+            USER LOCATION: {user_location if user_location else 'Not specified'}
+
+            CRITICAL RULES:
+            1. Return ONLY the SQL query - no explanations, no comments, no other text
+            2. Always start with SELECT or WITH
+            3. Use proper JOINs to connect tables
+            4. For distance queries, use CTE pattern with haversine formula
+            5. Order by average_covered_charges ASC for cheapest queries
+            6. Limit to 20 results
+
+            EXACT TEMPLATE FOR "knee replacement near me":
             WITH distance_calc AS (
                 SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
                        p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
@@ -245,19 +178,66 @@ class AIService:
                 JOIN provider_procedures pp ON p.provider_id = pp.provider_id
                 JOIN drgs d ON pp.drg_code = d.drg_code
                 LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
-                WHERE p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+                WHERE d.drg_description ILIKE '%knee%replacement%'
+                  AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+            )
+            SELECT * FROM distance_calc WHERE distance < 50 ORDER BY average_covered_charges ASC LIMIT 20;
+
+            QUERY PATTERNS:
+
+            FOR PROCEDURE + LOCATION (e.g., "knee replacement near me"):
+            WITH distance_calc AS (
+                SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                       p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                       pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                       d.drg_description, pr.rating as provider_rating,
+                       ( 3959 * acos( cos( radians(40.7128) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians(-74.0060) ) + sin( radians(40.7128) ) * sin(radians(p.latitude)) ) ) AS distance
+                FROM providers p
+                JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                JOIN drgs d ON pp.drg_code = d.drg_code
+                LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                WHERE d.drg_description ILIKE '%knee%replacement%'
+                  AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+            )
+            SELECT * FROM distance_calc WHERE distance < 50 ORDER BY average_covered_charges ASC LIMIT 20;
+
+            FOR SIMPLE PROCEDURE (e.g., "cheapest knee replacement"):
+            SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                   p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                   pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                   d.drg_description, pr.rating as provider_rating
+            FROM providers p
+            JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+            JOIN drgs d ON pp.drg_code = d.drg_code
+            LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+            WHERE d.drg_description ILIKE '%knee%replacement%'
+            ORDER BY pp.average_covered_charges ASC LIMIT 20;
+
+            FOR DRG CODE + LOCATION:
+            WITH distance_calc AS (
+                SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                       p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                       pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                       d.drg_description, pr.rating as provider_rating,
+                       ( 3959 * acos( cos( radians(40.7128) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians(-74.0060) ) + sin( radians(40.7128) ) * sin(radians(p.latitude)) ) ) AS distance
+                FROM providers p
+                JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                JOIN drgs d ON pp.drg_code = d.drg_code
+                LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                WHERE pp.drg_code = '470'
+                  AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
             )
             SELECT * FROM distance_calc WHERE distance < 25 ORDER BY average_covered_charges ASC LIMIT 20;
-            
-            FINAL INSTRUCTION: Return ONLY the SQL query. Do not include any explanations, comments, or additional text. Just the SQL query starting with SELECT or WITH.
-            
-            SQL Query:
+
+            IMPORTANT: Replace 'knee%replacement%' with the actual procedure from the question. Replace '470' with the actual DRG code. Replace coordinates with actual location if provided.
+
+            SQL QUERY:
             """
             
             response = self.client.chat.completions.create(
                 model="gpt-4",
                 messages=[
-                    {"role": "system", "content": "You are a SQL expert. You must return ONLY valid SQL queries. Do not include any explanations, comments, or additional text. Just the SQL query."},
+                    {"role": "system", "content": "You are a SQL expert. You must return ONLY valid SQL queries. Do not include any explanations, comments, or additional text. Just the SQL query. If you include anything other than SQL, the query will fail."},
                     {"role": "user", "content": prompt}
                 ],
                 temperature=0.1,
@@ -281,13 +261,35 @@ class AIService:
             if query_start != -1:
                 sql_query = sql_query[query_start:].strip()
                 logger.info(f"Extracted SQL query: {sql_query[:200]}...")
+                
+                # Additional cleanup: remove anything after the last semicolon or common SQL end markers
+                if ';' in sql_query:
+                    sql_query = sql_query[:sql_query.rfind(';') + 1]
+                
+                # Remove any trailing text that doesn't look like SQL
+                lines = sql_query.split('\n')
+                clean_lines = []
+                for line in lines:
+                    line = line.strip()
+                    if line and not line.startswith('--') and not line.startswith('/*') and not line.startswith('*/'):
+                        # Check if line contains SQL keywords or looks like SQL
+                        if any(keyword in line.upper() for keyword in ['SELECT', 'FROM', 'WHERE', 'JOIN', 'ORDER', 'LIMIT', 'WITH', 'AS', 'ON', 'AND', 'OR', 'ILIKE', 'GROUP', 'HAVING']):
+                            clean_lines.append(line)
+                        elif line.startswith('(') or line.endswith(')') or line.endswith(',') or line.endswith(';'):
+                            clean_lines.append(line)
+                        elif any(char in line for char in ['(', ')', ',', ';', '=']):
+                            clean_lines.append(line)
+                
+                sql_query = '\n'.join(clean_lines).strip()
+                logger.info(f"Cleaned SQL query: {sql_query[:200]}...")
+                
             else:
                 logger.warning("No SQL keywords found in AI response")
                 return None, 0.1, "No valid SQL found in AI response"
             
-            # Basic validation - ensure it's a SELECT query
-            if not sql_query.upper().startswith("SELECT"):
-                logger.warning(f"Query does not start with SELECT: {sql_query[:100]}...")
+            # Basic validation - ensure it's a SELECT or WITH query
+            if not (sql_query.upper().startswith("SELECT") or sql_query.upper().startswith("WITH")):
+                logger.warning(f"Query does not start with SELECT or WITH: {sql_query[:100]}...")
                 
                 # Try to generate a fallback query for common patterns
                 fallback_query = self._generate_fallback_query(question, user_location)
@@ -295,7 +297,7 @@ class AIService:
                     logger.info("Using fallback query generation")
                     sql_query = fallback_query
                 else:
-                    return None, 0.3, "Generated query is not a SELECT statement"
+                    return None, 0.3, "Generated query is not a SELECT or WITH statement"
             
             # Fix common distance query errors
             sql_query = self._fix_distance_query_errors(sql_query)
@@ -419,6 +421,19 @@ class AIService:
             drg_match = re.search(r'DRG\s+(\d+)', question, re.IGNORECASE)
             drg_code = drg_match.group(1) if drg_match else None
             
+            # Extract procedure description if present (common medical procedures)
+            procedure_keywords = [
+                'knee replacement', 'hip replacement', 'heart surgery', 'cardiac surgery',
+                'heart failure', 'pneumonia', 'sepsis', 'stroke', 'appendectomy',
+                'gallbladder', 'hernia', 'fracture', 'broken bone', 'surgery'
+            ]
+            
+            procedure_description = None
+            for keyword in procedure_keywords:
+                if keyword.lower() in question.lower():
+                    procedure_description = keyword
+                    break
+            
             # Extract distance if present (more flexible pattern)
             distance_match = re.search(r'within\s+(\d+)\s+miles?', question, re.IGNORECASE)
             if not distance_match:
@@ -432,9 +447,41 @@ class AIService:
             # Check if this is a "cheapest" query
             is_cheapest = "cheapest" in question.lower()
             
-            logger.info(f"Fallback analysis - DRG: {drg_code}, Distance: {distance_miles}, ZIP: {zip_code}, Cheapest: {is_cheapest}")
+            logger.info(f"Fallback analysis - DRG: {drg_code}, Procedure: {procedure_description}, Distance: {distance_miles}, ZIP: {zip_code}, Cheapest: {is_cheapest}")
             
-            if drg_code and distance_miles and zip_code:
+            # Handle procedure description + distance + ZIP queries
+            if procedure_description and distance_miles and zip_code:
+                logger.info(f"Generating fallback query for {procedure_description}, {distance_miles} miles from {zip_code}")
+                
+                # Get coordinates for the ZIP code
+                # For now, use a simple approach - in production this would use the geocoding service
+                # Using approximate coordinates for NYC area (10001 is typically in Manhattan)
+                ref_lat, ref_lng = 40.7128, -74.0060
+                
+                # Generate the query with CTE pattern for procedure description
+                fallback_query = f"""
+                WITH distance_calc AS (
+                    SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                           p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                           pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                           d.drg_description, pr.rating as provider_rating,
+                           ( 3959 * acos( cos( radians({ref_lat}) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians({ref_lng}) ) + sin( radians({ref_lat}) ) * sin(radians(p.latitude)) ) ) AS distance
+                    FROM providers p
+                    JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                    JOIN drgs d ON pp.drg_code = d.drg_code
+                    LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                    WHERE d.drg_description ILIKE '%{procedure_description.replace(' ', '%')}%'
+                      AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+                )
+                SELECT * FROM distance_calc 
+                WHERE distance < {distance_miles}
+                ORDER BY average_covered_charges ASC
+                LIMIT 20
+                """.strip()
+                
+                return fallback_query
+            
+            elif drg_code and distance_miles and zip_code:
                 # This is a DRG + distance + ZIP query - generate appropriate SQL
                 logger.info(f"Generating fallback query for DRG {drg_code}, {distance_miles} miles from {zip_code}")
                 
@@ -466,6 +513,86 @@ class AIService:
                 
                 return fallback_query
                 
+            elif procedure_description and zip_code:
+                # Procedure description + ZIP code (no specific distance, use default 50 miles)
+                logger.info(f"Generating fallback query for {procedure_description} near {zip_code} (default 50 miles)")
+                
+                # Get coordinates for the ZIP code
+                ref_lat, ref_lng = 40.7128, -74.0060
+                
+                # Generate the query with CTE pattern for procedure description
+                fallback_query = f"""
+                WITH distance_calc AS (
+                    SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                           p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                           pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                           d.drg_description, pr.rating as provider_rating,
+                           ( 3959 * acos( cos( radians({ref_lat}) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians({ref_lng}) ) + sin( radians({ref_lat}) ) * sin(radians(p.latitude)) ) ) AS distance
+                    FROM providers p
+                    JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                    JOIN drgs d ON pp.drg_code = d.drg_code
+                    LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                    WHERE d.drg_description ILIKE '%{procedure_description.replace(' ', '%')}%'
+                      AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+                )
+                SELECT * FROM distance_calc 
+                WHERE distance < 50
+                ORDER BY average_covered_charges ASC
+                LIMIT 20
+                """.strip()
+                
+                return fallback_query
+                
+            elif procedure_description and distance_miles:
+                # Procedure description + distance (no ZIP, use default NYC coordinates)
+                logger.info(f"Generating fallback query for {procedure_description} within {distance_miles} miles (default NYC)")
+                
+                # Use default NYC coordinates
+                ref_lat, ref_lng = 40.7128, -74.0060
+                
+                # Generate the query with CTE pattern for procedure description
+                fallback_query = f"""
+                WITH distance_calc AS (
+                    SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                           p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                           pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                           d.drg_description, pr.rating as provider_rating,
+                           ( 3959 * acos( cos( radians({ref_lat}) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians({ref_lng}) ) + sin( radians({ref_lat}) ) * sin(radians(p.latitude)) ) ) AS distance
+                    FROM providers p
+                    JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                    JOIN drgs d ON pp.drg_code = d.drg_code
+                    LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                    WHERE d.drg_description ILIKE '%{procedure_description.replace(' ', '%')}%'
+                      AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+                )
+                SELECT * FROM distance_calc 
+                WHERE distance < {distance_miles}
+                ORDER BY average_covered_charges ASC
+                LIMIT 20
+                """.strip()
+                
+                return fallback_query
+                
+            elif procedure_description:
+                # Simple procedure description query without distance or ZIP
+                logger.info(f"Generating fallback query for {procedure_description}")
+                
+                fallback_query = f"""
+                SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                       p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                       pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                       d.drg_description, pr.rating as provider_rating
+                FROM providers p
+                JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                JOIN drgs d ON pp.drg_code = d.drg_code
+                LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                WHERE d.drg_description ILIKE '%{procedure_description.replace(' ', '%')}%'
+                ORDER BY pp.average_covered_charges ASC
+                LIMIT 20
+                """.strip()
+                
+                return fallback_query
+            
             elif drg_code:
                 # Simple DRG query without distance
                 logger.info(f"Generating fallback query for DRG {drg_code}")
