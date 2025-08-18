@@ -4,9 +4,9 @@ A web service that enables patients to search for hospitals offering MS-DRG proc
 
 ## Features
 
-- **Hospital Search**: Find hospitals by MS-DRG procedure, ZIP code, and radius
+- **Hospital Search**: Find hospitals by MS-DRG procedure, ZIP code, and radius with precise geographic coordinates
 - **Cost Comparison**: View estimated prices sorted by cost for specific procedures
-- **Quality Ratings**: See star ratings (1-10 scale) for each provider
+- **Quality Ratings**: See DRG-specific quality ratings (1-10 scale) for each provider-procedure combination
 - **AI Assistant**: Natural language interface for healthcare cost and quality queries
 - **Data Source**: Uses real CMS (Centers for Medicare & Medicaid Services) data
 - **Normalized Schema**: Efficient database design for fast searches and accurate pricing
@@ -21,6 +21,14 @@ A web service that enables patients to search for hospitals offering MS-DRG proc
 
 ## Database Schema
 
+### Recent Updates
+
+The schema has been enhanced with:
+
+- **Quality Ratings**: Added `quality_rating` field to ProviderProcedure table for DRG-specific quality metrics
+- **Geographic Coordinates**: Added `latitude` and `longitude` fields to Providers table for precise radius searches
+- **Enhanced Indexing**: New indexes for quality ratings and spatial coordinates
+
 ### Normalized Design
 
 The database uses a properly normalized schema to efficiently handle the many-to-many relationship between hospitals and procedures:
@@ -30,7 +38,8 @@ The database uses a properly normalized schema to efficiently handle the many-to
 - `provider_id`: Unique CMS provider identifier
 - `provider_name`: Hospital name
 - `provider_city/state/zip_code`: Location information
-- **Indexes**: ZIP code, state for fast geographic searches
+- `latitude/longitude`: Geographic coordinates for precise radius searches
+- **Indexes**: ZIP code, state, and coordinates for fast geographic searches
 
 #### 2. **DRGs Table** (Procedures)
 
@@ -46,8 +55,9 @@ The database uses a properly normalized schema to efficiently handle the many-to
 - `average_covered_charges`: Estimated cost
 - `average_total_payments`: Actual payments
 - `average_medicare_payments`: Medicare reimbursement
+- `quality_rating`: DRG-specific quality rating (1-10 scale)
 - **Unique Constraint**: One record per provider-DRG combination
-- **Indexes**: Charges and payments for cost-based sorting
+- **Indexes**: Charges, payments, and quality rating for cost and quality-based sorting
 
 #### 4. **ProviderRating Table** (Quality Metrics)
 
@@ -58,7 +68,9 @@ The database uses a properly normalized schema to efficiently handle the many-to
 ### Benefits of This Design
 
 - **Eliminates Data Duplication**: Each provider-DRG combination has one pricing record
-- **Fast Searches**: Proper indexing for ZIP code, DRG, and cost queries
+- **Fast Searches**: Proper indexing for ZIP code, DRG, cost, and quality queries
+- **Precise Location Search**: Latitude/longitude coordinates enable accurate radius-based searches
+- **Quality Integration**: DRG-specific quality ratings for better decision making
 - **Data Integrity**: Foreign key constraints prevent orphaned records
 - **Scalability**: Easy to add new procedures or providers without affecting existing data
 
@@ -167,7 +179,7 @@ curl "http://localhost:8000/providers?drg=470&zip=10001&radius_km=40"
     "ms_drg_definition": "Major Joint Replacement",
     "average_covered_charges": 45000.0,
     "average_total_payments": 38000.0,
-    "rating": 8.5
+    "quality_rating": 8.5
   }
 ]
 ```
@@ -322,7 +334,8 @@ head -5 data/sample_prices_ny.csv
 
 ## Performance Considerations
 
-- **Database Indexes**: Optimized for ZIP code and DRG searches
+- **Database Indexes**: Optimized for ZIP code, DRG, cost, quality, and coordinate searches
+- **Spatial Indexing**: Efficient radius-based geographic searches using latitude/longitude
 - **Async Operations**: Non-blocking database queries
 - **Connection Pooling**: Efficient database connection management
 - **Caching**: Consider Redis for frequently accessed data
