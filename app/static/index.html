@@ -371,7 +371,7 @@
             <label for="ai_question">Ask a question in plain English:</label>
             <textarea
               id="ai_question"
-              placeholder="e.g., Who is cheapest for DRG 470 within 25 miles of 10001? What's the cheapest hospital for knee replacement near me? Which hospitals have the best ratings for heart surgery?"
+              placeholder="e.g., Who is cheapest for DRG 470 within 25 miles of 10001? What's the cheapest hospital for knee replacement near me? Which hospitals have the best ratings for heart procedure?"
               rows="3"
             ></textarea>
           </div>
@@ -408,9 +408,9 @@
               </button>
               <button
                 class="btn-secondary"
-                onclick="fillAIExample('What is the cheapest hospital for heart surgery near me?', '10001')"
+                onclick="fillAIExample('What is the cheapest hospital for heart procedure near me?', '10001')"
               >
-                Cheapest Heart Surgery
+                Cheapest Heart Procedure
               </button>
               <button
                 class="btn-secondary"
@@ -639,7 +639,11 @@
                                 ? `
                                 <div class="detail-item">
                                     <div class="detail-label">Distance</div>
-                                    <div class="detail-value">${Math.round(provider.distance_km * 0.621371 * 10) / 10} miles</div>
+                                    <div class="detail-value">${
+                                      Math.round(
+                                        provider.distance_km * 0.621371 * 10
+                                      ) / 10
+                                    } miles</div>
                                 </div>
                             `
                                 : ""
@@ -792,7 +796,9 @@
                   </div>
                   ${
                     provider.distance_km
-                      ? `<div class="detail-item"><div class="detail-label">Distance</div><div class="detail-value">${Math.round(provider.distance_km * 0.621371 * 10) / 10} miles</div></div>`
+                      ? `<div class="detail-item"><div class="detail-label">Distance</div><div class="detail-value">${
+                          Math.round(provider.distance_km * 0.621371 * 10) / 10
+                        } miles</div></div>`
                       : ""
                   }
                 </div>

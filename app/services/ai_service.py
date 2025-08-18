@@ -167,6 +167,12 @@ class AIService:
             5. Order by average_covered_charges ASC for cheapest queries
             6. Limit to 20 results
 
+            SORTING RULES:
+            - For "cheapest" or "lowest cost" questions: ORDER BY average_covered_charges ASC
+            - For "best ratings" or "highest rating" questions: ORDER BY quality_rating DESC NULLS LAST, provider_rating DESC NULLS LAST
+            - For "most expensive" questions: ORDER BY average_covered_charges DESC
+            - For general queries: ORDER BY average_covered_charges ASC
+
             EXACT TEMPLATE FOR "knee replacement near me":
             WITH distance_calc AS (
                 SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
@@ -182,6 +188,22 @@ class AIService:
                   AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
             )
             SELECT * FROM distance_calc WHERE distance < 50 ORDER BY average_covered_charges ASC LIMIT 20;
+
+            EXACT TEMPLATE FOR "best ratings for heart procedures":
+            WITH distance_calc AS (
+                SELECT p.provider_id, p.provider_name, p.provider_city, p.provider_state, p.provider_zip_code, 
+                       p.latitude, p.longitude, pp.drg_code, pp.total_discharges, pp.average_covered_charges,
+                       pp.average_total_payments, pp.average_medicare_payments, pp.quality_rating,
+                       d.drg_description, pr.rating as provider_rating,
+                       ( 3959 * acos( cos( radians(40.7128) ) * cos( radians( p.latitude ) ) * cos( radians( p.longitude ) - radians(-74.0060) ) + sin( radians(40.7128) ) * sin(radians(p.latitude)) ) ) AS distance
+                FROM providers p
+                JOIN provider_procedures pp ON p.provider_id = pp.provider_id
+                JOIN drgs d ON pp.drg_code = d.drg_code
+                LEFT JOIN provider_ratings pr ON p.provider_id = pr.provider_id
+                WHERE d.drg_description ILIKE '%heart%'
+                  AND p.latitude IS NOT NULL AND p.longitude IS NOT NULL
+            )
+            SELECT * FROM distance_calc WHERE distance < 50 ORDER BY quality_rating DESC NULLS LAST, provider_rating DESC NULLS LAST, average_covered_charges ASC LIMIT 20;
 
             QUERY PATTERNS:
 
@@ -423,7 +445,7 @@ class AIService:
             
             # Extract procedure description if present (common medical procedures)
             procedure_keywords = [
-                'knee replacement', 'hip replacement', 'heart surgery', 'cardiac surgery',
+                'knee replacement', 'hip replacement', 'heart procedure', 'cardiac surgery',
                 'heart failure', 'pneumonia', 'sepsis', 'stroke', 'appendectomy',
                 'gallbladder', 'hernia', 'fracture', 'broken bone', 'surgery'
             ]
@@ -769,9 +791,30 @@ class AIService:
             # Multiple providers - safely get cost range
             costs = [p.get('average_covered_charges') for p in providers if p.get('average_covered_charges') is not None]
             if costs:
-                min_cost = min(costs)
-                max_cost = max(costs)
-                cost_range = f"${min_cost:,.0f} to ${max_cost:,.0f}"
+                # Filter out extreme outliers (costs that are more than 3x the median)
+                import statistics
+                try:
+                    median_cost = statistics.median(costs)
+                    filtered_costs = [c for c in costs if c <= median_cost * 3 and c >= median_cost * 0.1]
+                    
+                    if filtered_costs:
+                        min_cost = min(filtered_costs)
+                        max_cost = max(filtered_costs)
+                        cost_range = f"${min_cost:,.0f} to ${max_cost:,.0f}"
+                        
+                        # If we filtered out extreme values, add a note
+                        if len(filtered_costs) < len(costs):
+                            cost_range += f" (excluding extreme outliers)"
+                    else:
+                        # Fallback to original costs if filtering removes too many
+                        min_cost = min(costs)
+                        max_cost = max(costs)
+                        cost_range = f"${min_cost:,.0f} to ${max_cost:,.0f}"
+                except:
+                    # Fallback if statistics calculation fails
+                    min_cost = min(costs)
+                    max_cost = max(costs)
+                    cost_range = f"${min_cost:,.0f} to ${max_cost:,.0f}"
             else:
                 cost_range = "costs not available"
             
@@ -803,7 +846,12 @@ class AIService:
                 # Find best rated provider with valid rating data
                 valid_providers = [p for p in providers if p.get('procedure_rating') is not None or p.get('provider_rating') is not None]
                 if valid_providers:
-                    best_rated = max(valid_providers, key=lambda x: (x.get('procedure_rating') or 0, x.get('provider_rating') or 0))
+                    # For "best ratings" questions, prioritize procedure rating over provider rating
+                    if "rating" in question.lower() or "procedure" in question.lower():
+                        best_rated = max(valid_providers, key=lambda x: (x.get('procedure_rating') or 0, x.get('provider_rating') or 0))
+                    else:
+                        best_rated = max(valid_providers, key=lambda x: (x.get('provider_rating') or 0, x.get('procedure_rating') or 0))
+                    
                     procedure_rating = safe_rating(best_rated.get('procedure_rating'))
                     provider_rating = safe_rating(best_rated.get('provider_rating'))
                     return f"I found {len(providers)} providers. The highest rated is {best_rated['provider_name']} in {best_rated['provider_city']}, {best_rated['provider_state']} with a procedure rating of {procedure_rating}. Overall cost range: {cost_range}."
